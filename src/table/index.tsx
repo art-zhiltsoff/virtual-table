@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { columnDefs, sampleData } from "./utils";
 import { VariableSizeList as List } from "react-window";
 import { CustomOuter } from "./custom-outer";
-import { log } from "util";
 
 export const Table = () => {
 
@@ -32,7 +31,7 @@ export const Table = () => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const internalRef = useRef<HTMLDivElement>(null);
   const headerListRef = useRef<List>(null);
-  const rowRefs = useRef<Record<string, List | null>>({});
+  const rowRefs = useRef<Record<string, {list: List | null, scrollLeft: number}>>({});
 
   const handleScroll = useCallback(() => {
     console.log('handleScroll', scrollContainerRef.current?.scrollLeft);
@@ -44,29 +43,48 @@ export const Table = () => {
   }, []);
 
   useEffect(() => {
-    headerListRef.current?.scrollTo( scrollLeft );
-    internalRef.current!.style.left = scrollLeft/2 + 'px';
-    Object.values(rowRefs.current).forEach((ref: List | null) => {
-      ref?.scrollTo( scrollLeft );
-    });
+    const onWheel = (e:WheelEvent) => {
+      console.log('onWheel', e);
+      e.preventDefault()
+      if (scrollContainerRef.current) {
+        Object.values(rowRefs.current).forEach(ref => {
+          ref.scrollLeft += e.deltaX;
+          ref?.list?.scrollTo( ref.scrollLeft );
+        });
+      }
+    };
 
-  }, [scrollLeft]);
+    if (scrollContainerRef.current) {
+        document.addEventListener('wheel', onWheel, { passive: false }); 
+    }
+    
+    return () => {
+      document.removeEventListener('wheel', onWheel);
+    };
+  }, []);
+
+  // useEffect(() => {
+  //   headerListRef.current?.scrollTo( scrollLeft );
+  //   internalRef.current!.style.left = scrollLeft/2 + 'px';
+  //   Object.values(rowRefs.current).forEach((ref: List | null) => {
+  //     ref?.scrollTo( scrollLeft );
+  //   });
+
+  // }, [scrollLeft]);
 
   return (
       <div 
         ref={scrollContainerRef} 
-        onScroll={handleScroll} 
+        // onScroll={handleScroll} 
         style={{ 
           width: '90%', 
           overflow: "auto",
           border: "1px solid #ccc",
           height: '500px',
-          position: "fixed",
-          top: 0,
-          left: 0,
+          overflowX: 'hidden',
         }}
       >
-        <div ref={internalRef} style={{ width: totalWidth }} >
+        {/* <div ref={internalRef} style={{ width: totalWidth }} > */}
           
           {/* Header */}
           {/* <List
@@ -107,7 +125,7 @@ export const Table = () => {
             <List
               ref={(el) => { 
                 if (el) {
-                  rowRefs.current[row.id] = el;
+                  rowRefs.current[row.id] = {list: el, scrollLeft: 0};
                 } else {
                   delete rowRefs.current[row.id];
                 }
@@ -144,6 +162,6 @@ export const Table = () => {
             </List>
           ))}
         </div>
-      </div>
+      // </div>
   );
 };
