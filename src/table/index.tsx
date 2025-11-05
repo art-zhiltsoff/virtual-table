@@ -1,8 +1,7 @@
 import { useReactTable, flexRender, getCoreRowModel } from "@tanstack/react-table";
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { columnDefs, sampleData } from "./utils";
-import { VariableSizeList as List } from "react-window";
-import { CustomOuter } from "./custom-outer";
+import { useVirtualizer } from "@tanstack/react-virtual";
 
 export const Table = () => {
 
@@ -18,156 +17,114 @@ export const Table = () => {
     getCoreRowModel: getCoreRowModel(),
   });
 
-  const visibleColumns = table.getVisibleFlatColumns();
+  const tableContainerRef = useRef<HTMLDivElement>(null)
+
   const rowModel = table.getRowModel();
 
-  const totalColumns = visibleColumns.length;
+  const columnVirtualizer = useVirtualizer<
+    HTMLDivElement,
+    HTMLTableCellElement
+  >({
+    count: columns.length,
+    estimateSize: index => 150, //estimate width of each column for accurate scrollbar dragging
+    getScrollElement: () => tableContainerRef.current,
+    horizontal: true,
+    overscan: 3, //how many columns to render on each side off screen each way (adjust this for performance)
+  })
 
-  const [scrollLeft, setScrollLeft] = useState(0);
-  const [containerWidth, setContainerWidth] = useState(0);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-
-  const totalWidth = totalColumns * columnWidth;
-  
-  const headerListRef = useRef<List>(null);
-  const rowRefs = useRef<Record<string, List | null>>({});
-
-  //   console.log('handleScroll', scrollContainerRef.current?.scrollLeft);
-  const handleScroll = useCallback(() => {
-    console.log('handleScroll', scrollContainerRef.current?.scrollLeft);
-    if (scrollContainerRef.current) {
-      const newScrollLeft = scrollContainerRef.current.scrollLeft;
-      setScrollLeft(newScrollLeft);
-    }
-  }, []);
-
-  useLayoutEffect(() => {
-    if (!scrollContainerRef.current) return
-    const obs = new ResizeObserver(() => {
-      setContainerWidth(scrollContainerRef.current!.clientWidth)
-    })
-    obs.observe(scrollContainerRef.current)
-    return () => obs.disconnect()
-  }, []);
-
-  useEffect(() => {
-    headerListRef.current?.scrollTo( scrollLeft );
-    Object.values(rowRefs.current).forEach((ref: List | null) => {
-      ref?.scrollTo( scrollLeft );
-    });
-  }, [scrollLeft]);
-
-  const Outer = useMemo(
-    () =>
-      forwardRef<HTMLDivElement, any>((props, ref) => (
-        <div {...props} ref={ref} style={{...props.style, overflow: 'hidden'}}/>
-      )),
-    []
-  )
-
-  const Inner = useMemo(() => forwardRef<HTMLDivElement, any>((props, ref) => (
-    <div
-      {...props}
-      ref={ref}
-      style={{
-        ...props.style,
-        width: totalWidth, // ← THIS IS THE TABLE WIDTH
-        position: "relative",
-        border: "1px solid blue",
-      }}
-    />
-  )), [totalWidth]);
-
-  console.log('containerWidth', containerWidth);
-  console.log('totalWidth', totalWidth);
-
+  const virtualColumns = columnVirtualizer.getVirtualItems();
   const headerGroup = table.getHeaderGroups()[0];
 
+  let virtualPaddingLeft: number | undefined
+  let virtualPaddingRight: number | undefined
+
+  if (columnVirtualizer && virtualColumns?.length) {
+    virtualPaddingLeft = virtualColumns[0]?.start ?? 0
+    virtualPaddingRight =
+      columnVirtualizer.getTotalSize() -
+      (virtualColumns[virtualColumns.length - 1]?.end ?? 0)
+  }
+
+  console.log(virtualPaddingLeft, virtualPaddingRight);
+  console.log(virtualColumns);
+
   return (
-      <div 
-        ref={scrollContainerRef} 
-        onScroll={handleScroll} 
-        style={{ 
-          width: '100%', 
-          overflow: "auto",
-          border: "1px solid #ccc",
-          height: '500px',
-        }}
-      >
-          {/* Header */}
-          <List
-            ref={headerListRef}
-            layout="horizontal"
-            height={rowHeight}
-            width={containerWidth}
-            itemCount={totalColumns}
-            itemSize={()=>columnWidth}
-            outerElementType={Outer}
-            innerElementType={Inner}
+    <div ref={tableContainerRef} style={{ display: "flex", flexDirection: "column", width: "100%", overflow: "auto", position: "relative", height: "500px" }}>
+      {/* Render Header */}
+      <div style={{ display: "grid", position: "sticky", top: 0, zIndex: 1000 }}>
+        <div style={{ display: "flex",  fontWeight: "bold", height: rowHeight, alignItems: "center", width: "100%" }}>
+          {virtualPaddingLeft ? (
+            //fake empty column to the left for virtualization scroll padding
+            <div style={{ display: 'flex', width: virtualPaddingLeft }} />
+          ) : null}
+          {virtualColumns.map(column => {
+            const header = headerGroup.headers[column.index];
+            return (
+              
+              <div
+                key={header.id}
+                style={{
+                  width: columnWidth,
+                  minWidth: columnWidth,
+                  maxWidth: columnWidth,
+                  height: rowHeight,
+                  padding: "0 12px",
+                  boxSizing: "border-box",
+                  borderRight: "1px solid #ddd",
+                  background: "#f0f0f0",
+                }}
+              >
+                {flexRender(header.column.columnDef.header, header.getContext())}
+              </div>
+            );
+          })}
+          {virtualPaddingRight ? (
+            //fake empty column to the right for virtualization scroll padding
+            <div style={{ display: 'flex', width: virtualPaddingRight }} />
+          ) : null}
+        </div>
+      </div>
+
+      {/* Render Rows */}
+      <div style={{ display: "grid", position: "relative", width: "100%" }}>
+        {rowModel.rows.map((row) => (
+          <div
+            key={row.id}
+            style={{
+              display: "flex",
+              height: rowHeight,
+              alignItems: "center",
+              borderBottom: "1px solid #eee",
+            }}
           >
-            {({ index, style }) => {
-              const header = headerGroup.headers[index];
+            {virtualPaddingLeft ? (
+              //fake empty column to the left for virtualization scroll padding
+              <td style={{ display: 'flex', width: virtualPaddingLeft }} />
+            ) : null}
+            {virtualColumns.map(column => {
+              const cell = row.getVisibleCells()[column.index];
               return (
                 <div
-                  key={header.id}
+                  key={cell.id}
                   style={{
-                    ...style,
-                    position: "fixed",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    borderBottom: "1px solid #ccc",
-                    background: "#f7f7f7",
-                    fontWeight: "bold",
+                    width: columnWidth,
+                    minWidth: columnWidth,
+                    maxWidth: columnWidth,
+                    padding: "0 12px",
+                    boxSizing: "border-box",
+                    borderRight: "1px solid #f3f3f3"
                   }}
                 >
-                  {flexRender(header.column.columnDef.header, header.getContext())}
-                </div>
-              );
-            }}
-          </List>
-        
-
-          {/* Body */}
-          {rowModel.rows.map((row, index) => (
-            <List
-              ref={(el) => { 
-                if (el) {
-                  rowRefs.current[row.id] = el;
-                } else {
-                  delete rowRefs.current[row.id];
-                }
-              }}
-              
-              key={row.id}
-              layout="horizontal"
-              height={rowHeight}
-              width={containerWidth}
-              itemCount={totalColumns}
-              itemSize={()=>columnWidth}
-              outerElementType={Outer}
-              innerElementType={Inner}
-            >
-              {({ index, style }) => {
-                const cell = row.getVisibleCells()[index];
-                return (
-                  <div
-                    key={cell.id}
-                    style={{
-                      ...style,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      borderRight: "1px solid #f0f0f0",
-                      padding: "0 8px",
-                    }}
-                  >
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </div>
-                );
-              }}
-            </List>
-          ))}
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </div>)
+              })}
+            {virtualPaddingRight ? (
+              //fake empty column to the right for virtualization scroll padding
+              <td style={{ display: 'flex', width: virtualPaddingRight }} />
+            ) : null}
+          </div>
+        ))}
       </div>
+    </div>
   );
 };

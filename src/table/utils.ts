@@ -18,8 +18,3 @@ export const columnDefs: ColumnDef<Record<string, string | number>>[] = Array.fr
   id: `attr${colIdx + 1}`,
   accessorKey: `attr${colIdx + 1}`,
 }));
-
-export const sampleColumns: any[] = Array.from({ length: 20 }, (_, colIdx) => ({
-  header: `Column ${colIdx + 1}`,
-  accessor: `attr${colIdx + 1}`,
-}));
