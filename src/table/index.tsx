@@ -1,9 +1,8 @@
 import { useReactTable, flexRender, getCoreRowModel } from "@tanstack/react-table";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { columnDefs, sampleData } from "./utils";
 import { VariableSizeList as List } from "react-window";
 import { CustomOuter } from "./custom-outer";
-import { log } from "util";
 
 export const Table = () => {
 
@@ -24,60 +23,87 @@ export const Table = () => {
 
   const totalColumns = visibleColumns.length;
 
-  const headerGroup = table.getHeaderGroups()[0];
+  const [scrollLeft, setScrollLeft] = useState(0);
+  const [containerWidth, setContainerWidth] = useState(0);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const totalWidth = totalColumns * columnWidth;
-
-  const [scrollLeft, setScrollLeft] = useState(0);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const internalRef = useRef<HTMLDivElement>(null);
+  
   const headerListRef = useRef<List>(null);
   const rowRefs = useRef<Record<string, List | null>>({});
 
+  //   console.log('handleScroll', scrollContainerRef.current?.scrollLeft);
   const handleScroll = useCallback(() => {
     console.log('handleScroll', scrollContainerRef.current?.scrollLeft);
-    
     if (scrollContainerRef.current) {
       const newScrollLeft = scrollContainerRef.current.scrollLeft;
       setScrollLeft(newScrollLeft);
     }
   }, []);
 
+  useLayoutEffect(() => {
+    if (!scrollContainerRef.current) return
+    const obs = new ResizeObserver(() => {
+      setContainerWidth(scrollContainerRef.current!.clientWidth)
+    })
+    obs.observe(scrollContainerRef.current)
+    return () => obs.disconnect()
+  }, []);
+
   useEffect(() => {
     headerListRef.current?.scrollTo( scrollLeft );
-    internalRef.current!.style.left = scrollLeft/2 + 'px';
     Object.values(rowRefs.current).forEach((ref: List | null) => {
       ref?.scrollTo( scrollLeft );
     });
-
   }, [scrollLeft]);
+
+  const Outer = useMemo(
+    () =>
+      forwardRef<HTMLDivElement, any>((props, ref) => (
+        <div {...props} ref={ref} style={{...props.style, overflow: 'hidden'}}/>
+      )),
+    []
+  )
+
+  const Inner = useMemo(() => forwardRef<HTMLDivElement, any>((props, ref) => (
+    <div
+      {...props}
+      ref={ref}
+      style={{
+        ...props.style,
+        width: totalWidth, // ← THIS IS THE TABLE WIDTH
+        position: "relative",
+        border: "1px solid blue",
+      }}
+    />
+  )), [totalWidth]);
+
+  console.log('containerWidth', containerWidth);
+  console.log('totalWidth', totalWidth);
+
+  const headerGroup = table.getHeaderGroups()[0];
 
   return (
       <div 
         ref={scrollContainerRef} 
         onScroll={handleScroll} 
         style={{ 
-          width: '90%', 
+          width: '100%', 
           overflow: "auto",
           border: "1px solid #ccc",
           height: '500px',
-          position: "fixed",
-          top: 0,
-          left: 0,
         }}
       >
-        <div ref={internalRef} style={{ width: totalWidth }} >
-          
           {/* Header */}
-          {/* <List
+          <List
             ref={headerListRef}
             layout="horizontal"
             height={rowHeight}
-            width={scrollContainerRef.current?.clientWidth || 1920}
+            width={containerWidth}
             itemCount={totalColumns}
             itemSize={()=>columnWidth}
-            outerElementType={CustomOuter}
-            // outerRef={scrollContainerRef}
+            outerElementType={Outer}
+            innerElementType={Inner}
           >
             {({ index, style }) => {
               const header = headerGroup.headers[index];
@@ -99,7 +125,7 @@ export const Table = () => {
                 </div>
               );
             }}
-          </List> */}
+          </List>
         
 
           {/* Body */}
@@ -116,12 +142,11 @@ export const Table = () => {
               key={row.id}
               layout="horizontal"
               height={rowHeight}
-              width={scrollContainerRef.current?.clientWidth || 1920}
+              width={containerWidth}
               itemCount={totalColumns}
               itemSize={()=>columnWidth}
-              // outerElementType={CustomOuter}
-              // outerRef={scrollContainerRef}
-              style={{ overflow: "hidden" }}
+              outerElementType={Outer}
+              innerElementType={Inner}
             >
               {({ index, style }) => {
                 const cell = row.getVisibleCells()[index];
@@ -143,7 +168,6 @@ export const Table = () => {
               }}
             </List>
           ))}
-        </div>
       </div>
   );
 };
