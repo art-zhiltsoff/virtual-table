@@ -4,7 +4,7 @@
   "private": true,
   "dependencies": {
     "@tanstack/react-table": "8.20.5",
-    "@tanstack/react-virtual": "3.10",
+    "@tanstack/react-virtual": "3.13.12",
     "@types/node": "^16.18.126",
     "@types/react": "^17.0.89",
     "@types/react-dom": "^17.0.26",
